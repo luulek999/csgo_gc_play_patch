@@ -57,6 +57,7 @@ private:
     void StorePurchaseFinalizeStruct(GCMessageRead &messageRead);
     void OnGetEventFavorites(GCMessageRead &messageRead);
     void OnPartyRegister(GCMessageRead &messageRead);
+    void OnMatchmakingStart(GCMessageRead &messageRead);
 
     void CraftItem(GCMessageRead &messageRead);
     void DeleteItem(GCMessageRead &messageRead);
@@ -81,6 +82,7 @@ private:
     Inventory m_inventory;
 
     uint64_t m_serverSteamId{};
+    uint32_t m_matchmakingNext{}; // which matchmaking server comes next
     std::unordered_map<uint32_t, AuthTicket> m_tickets;
 
     // microtransactions, we only have one going at a time

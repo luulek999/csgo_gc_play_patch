@@ -56,3 +56,17 @@
 // connect to the websocket server at 127.0.0.1:13001
 // empty or null means the server is disabled
 "inventory_editor_origin"	"https://mikkokko.github.io"
+
+// pressing Play in the main menu sends you to one of these servers.
+// use "host:port" (the host can be an ip address or a hostname), one numbered line per server.
+// servers are used in turn, so a second Play press goes to the next one
+"matchmaking_servers"
+{
+	"1"	"127.0.0.1:27015"
+}
+
+// optional: map name sent along with the server reservation, for example "de_dust2"
+"matchmaking_map"	""
+
+// 1 = show the "searching" state first, 0 = join right away
+"matchmaking_send_update"	"1"

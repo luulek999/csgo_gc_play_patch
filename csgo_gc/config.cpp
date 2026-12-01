@@ -50,6 +50,24 @@ void GCConfig::Load()
 
     m_destroyUsedItems = config.GetNumber("destroy_used_items", m_destroyUsedItems);
 
+    const KeyValue *matchmakingServers = config.GetSubkey("matchmaking_servers");
+    if (matchmakingServers)
+    {
+        m_matchmakingServers.clear();
+
+        for (const KeyValue &subkey : matchmakingServers->Subkeys())
+        {
+            std::string_view address = subkey.String();
+            if (!address.empty())
+            {
+                m_matchmakingServers.emplace_back(address);
+            }
+        }
+    }
+
+    m_matchmakingMap = config.GetString("matchmaking_map", m_matchmakingMap);
+    m_matchmakingSendUpdate = config.GetNumber("matchmaking_send_update", m_matchmakingSendUpdate);
+
     const KeyValue *rarityWeights = config.GetSubkey("rarity_weights");
     if (rarityWeights)
     {

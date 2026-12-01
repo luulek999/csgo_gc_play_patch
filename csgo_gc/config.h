@@ -44,6 +44,11 @@ public:
 
     bool m_destroyUsedItems{ true };
 
+    // pressing Play in the main menu sends the player to one of these servers ("host:port")
+    std::vector<std::string> m_matchmakingServers;
+    std::string m_matchmakingMap; // optional, for example "de_dust2"
+    bool m_matchmakingSendUpdate{ true }; // show the "searching" state before joining
+
     bool m_vacBanned{ false };
     int m_commendedFriendly{ 0 };
     int m_commendedTeaching{ 0 };

@@ -5,6 +5,7 @@
 #include "graffiti.h"
 #include "inventory_messages.h"
 #include "keyvalue.h"
+#include "matchmaking_resolve.h"
 #include "networking_shared.h"
 #include "random.h"
 
@@ -89,6 +90,10 @@ void ClientGC::HandleMessage(uint32_t type, const void *data, uint32_t size)
 
         case k_EMsgGCCStrike15_v2_MatchmakingClient2GCHello:
             OnMatchmakingHello();
+            break;
+
+        case k_EMsgGCCStrike15_v2_MatchmakingStart:
+            OnMatchmakingStart(messageRead);
             break;
 
         case k_EMsgGCRequestInventoryRefresh:
@@ -578,6 +583,69 @@ void ClientGC::ClientRequestJoinServerData(GCMessageRead &messageRead)
     response.mutable_res()->set_server_address(addressString);
 
     SendMessageToGame(false, k_EMsgGCCStrike15_v2_ClientRequestJoinServerData, response);
+}
+
+void ClientGC::OnMatchmakingStart(GCMessageRead &messageRead)
+{
+    // the player pressed Play. there is no central matchmaking, so we just
+    // answer with a server reservation pointing at one of our own servers
+    CMsgGCCStrike15_v2_MatchmakingStart start;
+    if (!messageRead.ReadProtobuf(start))
+    {
+        Platform::Print("Parsing CMsgGCCStrike15_v2_MatchmakingStart failed, ignoring\n");
+        return;
+    }
+
+    const std::vector<std::string> &servers = GetConfig().m_matchmakingServers;
+    if (servers.empty())
+    {
+        Platform::Print("Matchmaking: no matchmaking_servers in config.txt, ignoring Play\n");
+        return;
+    }
+
+    const std::string &address = servers[m_matchmakingNext++ % servers.size()];
+
+    uint32_t ip = 0;
+    uint32_t port = 0;
+    if (!ResolveServerAddress(address, ip, port))
+    {
+        Platform::Print("Matchmaking: could not resolve {}, ignoring Play\n", address);
+        return;
+    }
+
+    Platform::Print("Matchmaking: sending player to {} (game_type {})\n", address, start.game_type());
+
+    if (GetConfig().m_matchmakingSendUpdate)
+    {
+        CMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate update;
+        update.set_matchmaking(1);
+        update.add_waiting_account_id_sessions(AccountId());
+        SendMessageToGame(false, k_EMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate, update);
+    }
+
+    char addressString[32];
+    snprintf(addressString, sizeof(addressString), "%u.%u.%u.%u:%u",
+        (ip >> 24) & 0xff, (ip >> 16) & 0xff, (ip >> 8) & 0xff, ip & 0xff, port);
+
+    CMsgGCCStrike15_v2_MatchmakingGC2ClientReserve reserve;
+    reserve.set_serverid((static_cast<uint64_t>(ip) << 16) | port);
+    reserve.set_direct_udp_ip(ip);
+    reserve.set_direct_udp_port(port);
+    reserve.set_reservationid(GameServerCookieId);
+    reserve.set_server_address(addressString);
+
+    const std::string &map = GetConfig().m_matchmakingMap;
+    if (!map.empty())
+    {
+        reserve.set_map(map);
+    }
+
+    CMsgGCCStrike15_v2_MatchmakingGC2ServerReserve *reservation = reserve.mutable_reservation();
+    reservation->add_account_ids(AccountId());
+    reservation->set_game_type(start.game_type());
+    reservation->set_match_id(Random::Uint32(1, UINT32_MAX));
+
+    SendMessageToGame(false, k_EMsgGCCStrike15_v2_MatchmakingGC2ClientReserve, reserve);
 }
 
 void ClientGC::SetItemPositions(GCMessageRead &messageRead)

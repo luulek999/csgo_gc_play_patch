@@ -37,6 +37,7 @@ add_library(csgo_gc STATIC
     item_schema.cpp
     keyvalue.cpp
     main.cpp
+    matchmaking_resolve.cpp
     message.cpp
     networking_client.cpp
     networking_server.cpp
@@ -99,5 +100,5 @@ endif()
 
 # libwebsockets kludge
 if(WIN32)
-    target_link_libraries(csgo_gc PRIVATE synchronization)
+    target_link_libraries(csgo_gc PRIVATE synchronization ws2_32)
 endif()
