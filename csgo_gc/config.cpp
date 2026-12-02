@@ -67,6 +67,8 @@ void GCConfig::Load()
 
     m_matchmakingMap = config.GetString("matchmaking_map", m_matchmakingMap);
     m_matchmakingSendUpdate = config.GetNumber("matchmaking_send_update", m_matchmakingSendUpdate);
+    m_matchmakingUseConnect = config.GetNumber("matchmaking_use_connect", m_matchmakingUseConnect);
+    m_matchmakingConnectDelayMs = config.GetNumber("matchmaking_connect_delay_ms", m_matchmakingConnectDelayMs);
 
     const KeyValue *rarityWeights = config.GetSubkey("rarity_weights");
     if (rarityWeights)

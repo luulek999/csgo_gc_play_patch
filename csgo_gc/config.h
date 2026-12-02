@@ -49,6 +49,11 @@ public:
     std::string m_matchmakingMap; // optional, for example "de_dust2"
     bool m_matchmakingSendUpdate{ true }; // show the "searching" state before joining
 
+    // 1 = run a plain "connect host:port" in the game console instead of sending a
+    // server reservation (works with any server, 32-bit Windows client only)
+    bool m_matchmakingUseConnect{ false };
+    int m_matchmakingConnectDelayMs{ 1500 };
+
     bool m_vacBanned{ false };
     int m_commendedFriendly{ 0 };
     int m_commendedTeaching{ 0 };

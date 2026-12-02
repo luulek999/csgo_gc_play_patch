@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "steamgamecoordinatorproxy.h"
 #include "gc_client.h"
+#include "engine_command.h"
 #include "gc_server.h"
 #include "steam_callbacks.h"
 
@@ -148,6 +149,8 @@ SharedGC &SteamGameCoordinatorProxyClient::GetGC()
 
 void SteamGameCoordinatorProxyClient::RunFrame()
 {
+    EngineCommand::Pump();
+
     // poll events
     std::vector<EventData> events;
     m_gc.GetHostEvents(events);

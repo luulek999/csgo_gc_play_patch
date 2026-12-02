@@ -1,6 +1,7 @@
 #include "stdafx.h"
 #include "gc_client.h"
 #include "config.h"
+#include "engine_command.h"
 #include "gc_message.h"
 #include "graffiti.h"
 #include "inventory_messages.h"
@@ -626,6 +627,14 @@ void ClientGC::OnMatchmakingStart(GCMessageRead &messageRead)
     char addressString[32];
     snprintf(addressString, sizeof(addressString), "%u.%u.%u.%u:%u",
         (ip >> 24) & 0xff, (ip >> 16) & 0xff, (ip >> 8) & 0xff, ip & 0xff, port);
+
+    if (GetConfig().m_matchmakingUseConnect)
+    {
+        // just join like the player typed "connect" in the console
+        const int delay = GetConfig().m_matchmakingConnectDelayMs;
+        EngineCommand::Queue(std::format("connect {}", addressString), delay > 0 ? static_cast<uint32_t>(delay) : 0);
+        return;
+    }
 
     CMsgGCCStrike15_v2_MatchmakingGC2ClientReserve reserve;
     reserve.set_serverid((static_cast<uint64_t>(ip) << 16) | port);
