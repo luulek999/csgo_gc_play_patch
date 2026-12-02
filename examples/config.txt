@@ -72,8 +72,12 @@
 "matchmaking_send_update"	"1"
 
 // 1 = when you press Play, run a plain "connect host:port" in the game console (works with any
-// server). 0 = answer with a server reservation like valve's matchmaking does
+// server). this needs "-netconport 2121" in the game's launch options.
+// 0 = answer with a server reservation like valve's matchmaking does
 "matchmaking_use_connect"	"1"
 
 // how long to wait before running connect, in milliseconds
 "matchmaking_connect_delay_ms"	"1500"
+
+// the port from -netconport in the launch options
+"matchmaking_netcon_port"	"2121"

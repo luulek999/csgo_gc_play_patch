@@ -50,9 +50,10 @@ public:
     bool m_matchmakingSendUpdate{ true }; // show the "searching" state before joining
 
     // 1 = run a plain "connect host:port" in the game console instead of sending a
-    // server reservation (works with any server, 32-bit Windows client only)
+    // server reservation. needs -netconport in the game's launch options
     bool m_matchmakingUseConnect{ false };
     int m_matchmakingConnectDelayMs{ 1500 };
+    int m_matchmakingNetconPort{ 2121 }; // must match -netconport in the game's launch options
 
     bool m_vacBanned{ false };
     int m_commendedFriendly{ 0 };

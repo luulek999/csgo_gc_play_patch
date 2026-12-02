@@ -632,7 +632,10 @@ void ClientGC::OnMatchmakingStart(GCMessageRead &messageRead)
     {
         // just join like the player typed "connect" in the console
         const int delay = GetConfig().m_matchmakingConnectDelayMs;
-        EngineCommand::Queue(std::format("connect {}", addressString), delay > 0 ? static_cast<uint32_t>(delay) : 0);
+        const int netconPort = GetConfig().m_matchmakingNetconPort;
+        EngineCommand::Queue(std::format("connect {}", addressString),
+            delay > 0 ? static_cast<uint32_t>(delay) : 0,
+            netconPort > 0 && netconPort < 65536 ? static_cast<uint16_t>(netconPort) : 0);
         return;
     }
 

@@ -7,7 +7,13 @@
 #ifdef _WIN32
 #define NOMINMAX
 #define WIN32_LEAN_AND_MEAN
-#include <windows.h>
+#include <winsock2.h>
+#include <ws2tcpip.h>
+#else
+#include <arpa/inet.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #endif
 
 namespace EngineCommand
@@ -19,6 +25,7 @@ namespace
 struct QueuedCommand
 {
     std::string command;
+    uint16_t port{};
     std::chrono::steady_clock::time_point due;
     int attempts{};
 };
@@ -31,87 +38,76 @@ std::mutex s_mutex;
 std::deque<QueuedCommand> s_queue;
 
 #ifdef _WIN32
+using SocketType = SOCKET;
+constexpr SocketType InvalidSocket = INVALID_SOCKET;
 
-using CreateInterfaceFn = void *(*)(const char *, int *);
-
-// IVEngineClient::ClientCmd_Unrestricted in the CS:GO 1.38.x engine
-constexpr size_t ClientCmdUnrestrictedIndex = 114;
-
-void *s_engineClient;
-
-bool ResolveEngineClient()
+void CloseSocket(SocketType s)
 {
-    if (s_engineClient)
-    {
-        return true;
-    }
-
-    HMODULE engine = GetModuleHandleA("engine.dll");
-    if (!engine)
-    {
-        return false;
-    }
-
-    auto createInterface = reinterpret_cast<CreateInterfaceFn>(GetProcAddress(engine, "CreateInterface"));
-    if (!createInterface)
-    {
-        return false;
-    }
-
-    for (const char *name : { "VEngineClient014", "VEngineClient015", "VEngineClient013" })
-    {
-        int returnCode = 0;
-        void *iface = createInterface(name, &returnCode);
-        if (iface)
-        {
-            s_engineClient = iface;
-            Platform::Print("EngineCommand: using {}\n", name);
-            return true;
-        }
-    }
-
-    return false;
+    closesocket(s);
 }
 
-bool RunCommand(const char *command)
+bool StartSockets()
 {
-#if defined(_MSC_VER) && !defined(_WIN64)
-    using ClientCmdFn = void(__thiscall *)(void *, const char *);
-
-    if (!ResolveEngineClient())
+    // the game already started winsock, but starting it again is harmless
+    static const bool s_started = []()
     {
-        return false;
-    }
+        WSADATA data;
+        return WSAStartup(MAKEWORD(2, 2), &data) == 0;
+    }();
 
-    void **vtable = *reinterpret_cast<void ***>(s_engineClient);
-    auto clientCmd = reinterpret_cast<ClientCmdFn>(vtable[ClientCmdUnrestrictedIndex]);
-    if (!clientCmd)
-    {
-        return false;
-    }
+    return s_started;
+}
+#else
+using SocketType = int;
+constexpr SocketType InvalidSocket = -1;
 
-    clientCmd(s_engineClient, command);
+void CloseSocket(SocketType s)
+{
+    close(s);
+}
+
+bool StartSockets()
+{
     return true;
-#else
-    (void)command;
-    return false; // only the 32-bit Windows client is supported
-#endif
 }
-
-#else
-
-bool RunCommand(const char *)
-{
-    return false;
-}
-
 #endif
 
+// sends one line to the game's netcon console server
+bool SendLine(uint16_t port, const std::string &command)
+{
+    if (!StartSockets())
+    {
+        return false;
+    }
+
+    SocketType sock = socket(AF_INET, SOCK_STREAM, 0);
+    if (sock == InvalidSocket)
+    {
+        return false;
+    }
+
+    sockaddr_in address{};
+    address.sin_family = AF_INET;
+    address.sin_port = htons(port);
+    inet_pton(AF_INET, "127.0.0.1", &address.sin_addr);
+
+    bool ok = connect(sock, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == 0;
+    if (ok)
+    {
+        std::string line = command + "\n";
+        const int size = static_cast<int>(line.size());
+        ok = send(sock, line.c_str(), size, 0) == size;
+    }
+
+    CloseSocket(sock);
+    return ok;
 }
 
-void Queue(std::string command, uint32_t delayMs)
+}
+
+void Queue(std::string command, uint32_t delayMs, uint16_t netconPort)
 {
-    if (command.empty())
+    if (command.empty() || netconPort == 0)
     {
         return;
     }
@@ -125,6 +121,7 @@ void Queue(std::string command, uint32_t delayMs)
 
     QueuedCommand queued;
     queued.command = std::move(command);
+    queued.port = netconPort;
     queued.due = std::chrono::steady_clock::now() + std::chrono::milliseconds{ delayMs };
     s_queue.push_back(std::move(queued));
 }
@@ -157,7 +154,7 @@ void Pump()
 
     for (QueuedCommand &queued : due)
     {
-        if (RunCommand(queued.command.c_str()))
+        if (SendLine(queued.port, queued.command))
         {
             Platform::Print("EngineCommand: ran \"{}\"\n", queued.command);
             continue;
@@ -165,7 +162,8 @@ void Pump()
 
         if (++queued.attempts >= MaxAttempts)
         {
-            Platform::Print("EngineCommand: giving up on \"{}\"\n", queued.command);
+            Platform::Print("EngineCommand: giving up on \"{}\", is the game started with -netconport {}?\n",
+                queued.command, queued.port);
             continue;
         }
 
