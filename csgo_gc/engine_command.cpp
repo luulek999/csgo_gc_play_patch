@@ -94,7 +94,8 @@ bool SendLine(uint16_t port, const std::string &command)
     bool ok = connect(sock, reinterpret_cast<const sockaddr *>(&address), sizeof(address)) == 0;
     if (ok)
     {
-        std::string line = command + "\n";
+        // same bytes as a console telnet session or the PowerShell test: text + CRLF
+        std::string line = command + "\r\n";
         const int size = static_cast<int>(line.size());
         ok = send(sock, line.c_str(), size, 0) == size;
     }
