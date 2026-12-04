@@ -588,6 +588,20 @@ void ClientGC::ClientRequestJoinServerData(GCMessageRead &messageRead)
 
 void ClientGC::OnMatchmakingStart(GCMessageRead &messageRead)
 {
+    // the game sometimes fires Play's internal flow again on its own a few minutes
+    // after we already answered it (likely because it still thinks it is searching,
+    // since the real accept/veto flow never completed). ignore a repeat that arrives
+    // too soon after the last one, so it does not yank the player back out of a match
+    const auto now = std::chrono::steady_clock::now();
+    if (m_lastMatchmakingStart.time_since_epoch().count() != 0
+        && now - m_lastMatchmakingStart < std::chrono::seconds{ 30 })
+    {
+        Platform::Print("Matchmaking: ignoring a repeat Play trigger (too soon after the last one)\n");
+        return;
+    }
+
+    m_lastMatchmakingStart = now;
+
     // the player pressed Play. there is no central matchmaking, so we just
     // answer with a server reservation pointing at one of our own servers
     CMsgGCCStrike15_v2_MatchmakingStart start;
@@ -658,6 +672,12 @@ void ClientGC::OnMatchmakingStart(GCMessageRead &messageRead)
     reservation->set_match_id(Random::Uint32(1, UINT32_MAX));
 
     SendMessageToGame(false, k_EMsgGCCStrike15_v2_MatchmakingGC2ClientReserve, reserve);
+
+    // tell the game the search is over, so it stops thinking it is still queued and
+    // does not spontaneously re-run this whole flow a few minutes later
+    CMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate stopSearching;
+    stopSearching.set_matchmaking(0);
+    SendMessageToGame(false, k_EMsgGCCStrike15_v2_MatchmakingGC2ClientUpdate, stopSearching);
 }
 
 void ClientGC::SetItemPositions(GCMessageRead &messageRead)

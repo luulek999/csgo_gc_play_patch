@@ -83,6 +83,7 @@ private:
 
     uint64_t m_serverSteamId{};
     uint32_t m_matchmakingNext{}; // which matchmaking server comes next
+    std::chrono::steady_clock::time_point m_lastMatchmakingStart{}; // debounce repeat Play triggers
     std::unordered_map<uint32_t, AuthTicket> m_tickets;
 
     // microtransactions, we only have one going at a time
