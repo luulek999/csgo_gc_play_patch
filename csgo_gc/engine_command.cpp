@@ -100,102 +100,6 @@ std::mutex s_mutex;
 std::deque<QueuedCommand> s_queue;
 std::vector<OpenConnection> s_open;
 
-#ifdef _WIN32
-
-std::string Base64(const std::vector<uint8_t> &data)
-{
-    static const char table[] = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/";
-
-    std::string out;
-    for (size_t i = 0; i < data.size(); i += 3)
-    {
-        uint32_t chunk = static_cast<uint32_t>(data[i]) << 16;
-        if (i + 1 < data.size())
-        {
-            chunk |= static_cast<uint32_t>(data[i + 1]) << 8;
-        }
-
-        if (i + 2 < data.size())
-        {
-            chunk |= static_cast<uint32_t>(data[i + 2]);
-        }
-
-        out.push_back(table[(chunk >> 18) & 0x3f]);
-        out.push_back(table[(chunk >> 12) & 0x3f]);
-        out.push_back(i + 1 < data.size() ? table[(chunk >> 6) & 0x3f] : '=');
-        out.push_back(i + 2 < data.size() ? table[chunk & 0x3f] : '=');
-    }
-
-    return out;
-}
-
-// runs the same PowerShell snippet that works by hand, in a hidden background process.
-// it keeps trying for a few seconds in case the game's console port is not ready yet
-bool SpawnPowerShell(const QueuedCommand &queued)
-{
-    // the command ends up inside a PowerShell string, so only allow harmless characters
-    for (char c : queued.command)
-    {
-        const bool ok = (c >= '0' && c <= '9') || (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')
-            || c == ' ' || c == '.' || c == ':' || c == '_' || c == '-';
-        if (!ok)
-        {
-            return false;
-        }
-    }
-
-    const std::string script = std::format(
-        "for($i=0;$i -lt 10;$i++){{ try {{ "
-        "$c = New-Object Net.Sockets.TcpClient('127.0.0.1',{}); "
-        "$w = New-Object IO.StreamWriter($c.GetStream()); "
-        "$w.WriteLine('{}'); $w.Flush(); Start-Sleep -Milliseconds 700; $c.Close(); break "
-        "}} catch {{ Start-Sleep -Milliseconds 500 }} }}",
-        queued.port, queued.command);
-
-    // -EncodedCommand takes the script as base64 of UTF-16LE, which avoids any quoting problems
-    std::vector<uint8_t> utf16;
-    for (char c : script)
-    {
-        utf16.push_back(static_cast<uint8_t>(c));
-        utf16.push_back(0);
-    }
-
-    const std::string encoded = Base64(utf16);
-
-    wchar_t systemDir[MAX_PATH];
-    const UINT length = GetSystemDirectoryW(systemDir, MAX_PATH);
-    if (length == 0 || length >= MAX_PATH)
-    {
-        return false;
-    }
-
-    const std::wstring exe = std::wstring{ systemDir } + L"\\WindowsPowerShell\\v1.0\\powershell.exe";
-    const std::wstring commandLine = L"\"" + exe
-        + L"\" -NoProfile -NonInteractive -WindowStyle Hidden -ExecutionPolicy Bypass -EncodedCommand "
-        + std::wstring{ encoded.begin(), encoded.end() };
-
-    std::vector<wchar_t> buffer(commandLine.begin(), commandLine.end());
-    buffer.push_back(0);
-
-    STARTUPINFOW startup{};
-    startup.cb = sizeof(startup);
-    startup.dwFlags = STARTF_USESHOWWINDOW;
-    startup.wShowWindow = SW_HIDE;
-
-    PROCESS_INFORMATION process{};
-    if (!CreateProcessW(exe.c_str(), buffer.data(), nullptr, nullptr, FALSE, CREATE_NO_WINDOW,
-        nullptr, nullptr, &startup, &process))
-    {
-        return false;
-    }
-
-    CloseHandle(process.hThread);
-    CloseHandle(process.hProcess);
-    return true;
-}
-
-#endif
-
 // connects to the game's netcon server on 127.0.0.1 and sends one line
 bool Send(const QueuedCommand &queued, OpenConnection &connection)
 {
@@ -335,14 +239,6 @@ void Pump()
 
     for (QueuedCommand &queued : due)
     {
-#ifdef _WIN32
-        if (SpawnPowerShell(queued))
-        {
-            Platform::Print("EngineCommand: ran \"{}\" through a hidden PowerShell\n", queued.command);
-            continue;
-        }
-#endif
-
         OpenConnection connection;
         if (Send(queued, connection))
         {
