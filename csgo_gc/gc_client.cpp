@@ -264,6 +264,11 @@ void ClientGC::ClearAuthTicket(uint32_t handle)
         if (it->second.steamId == m_serverSteamId)
         {
             Platform::Print("ClientGC: clearing gs identity\n");
+
+            // the player actually left the server we sent them to, so a future Play
+            // press is a real one again, not the engine firing the same old search
+            m_lastMatchmakingStart = {};
+            Platform::Print("Matchmaking: left the server, Play is available again\n");
             m_serverSteamId = 0;
 
             // kind of cringe to store this in inventory...
@@ -594,9 +599,9 @@ void ClientGC::OnMatchmakingStart(GCMessageRead &messageRead)
     // too soon after the last one, so it does not yank the player back out of a match
     const auto now = std::chrono::steady_clock::now();
     if (m_lastMatchmakingStart.time_since_epoch().count() != 0
-        && now - m_lastMatchmakingStart < std::chrono::seconds{ 30 })
+        && now - m_lastMatchmakingStart < std::chrono::seconds{ 600 })
     {
-        Platform::Print("Matchmaking: ignoring a repeat Play trigger (too soon after the last one)\n");
+        Platform::Print("Matchmaking: ignoring a repeat Play trigger (still connected to the last server, or under 10 minutes since Play)\n");
         return;
     }
 
